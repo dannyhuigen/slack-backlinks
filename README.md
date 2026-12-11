@@ -1,54 +1,85 @@
 # Slack Backlinks
 
-Shows, inside the Slack desktop app on macOS, every place a thread was linked from:
+Slack Backlinks shows the backlinks of each Slack thread in the Slack desktop app on macOS. A backlink is a message that contains a link to the thread or to a reply in the thread.
 
-- a **"Mentioned in N places"** block at the top of each thread, with toggles for links to the root message and links to replies;
-- **inline dividers** between the replies, at the moment each mention happened: `🔗 alice mentioned this in #ops · 10 Dec 08:01: "…"`. Click to jump.
+![A thread with a "Mentioned in 4 places" block and four backlink dividers between the replies](docs/screenshots/thread.png)
 
-Every backlink found is stored in a local SQLite database, filled by a full-history crawl of your workspace's message links, so all threads have backlinks, not only the ones you opened.
+<sub>Screenshots use a demo thread with invented data. The UI is the real `page/backlinks.js`.</sub>
 
-See [PLAN.md](PLAN.md) for the design and the reasoning behind it.
+## What it shows
+
+- **Top block.** "Mentioned in N places" lists all backlinks of the thread.
+- **Dividers.** Each backlink also shows as a divider between the replies, at the time of the backlink.
+- **Toggles.** "Root links" shows links to the thread. "Reply links" shows links to a reply in the thread.
+- **Jump.** Click a backlink to open the message that contains it.
+
+| Reply links off | Block collapsed |
+| --- | --- |
+| ![Only the links to the thread are shown](docs/screenshots/root-links-only.png) | ![The top block is collapsed](docs/screenshots/collapsed.png) |
 
 ## How it works
 
-Slack's Electron build blocks file patching (asar integrity fuses) and refuses remote debugging on its default profile. So a small menu bar app starts Slack in **its own profile** with `--remote-debugging-pipe` (no TCP port), and a Node process injects `page/backlinks.js` over the Chrome DevTools Protocol. The page reuses Slack's own session to call `search.messages`; nothing leaves your machine.
+1. The menu bar app starts a Node process, the injector.
+2. The injector starts Slack in a separate profile with `--remote-debugging-pipe`. This flag opens the Chrome DevTools Protocol (CDP) on a pipe, not on a network port.
+3. The injector adds `page/backlinks.js` to the Slack page through CDP.
+4. The page uses the Slack session to search for message links.
+5. The injector keeps all backlinks in a local SQLite database.
 
-```
-Slack Backlinks.app (menu bar) → node injector/main.mjs → Slack (own profile, CDP over pipe)
-```
+The database contains backlinks for all threads, not only the threads that you open:
 
-Data lives in `~/Library/Application Support/SlackBacklinks/` (`backlinks.sqlite`, `profile/`, `logs/`).
+- On the first start, the injector searches the full message history.
+- After that, it searches for new messages every 15 minutes.
+- When you open a thread, it searches again for that thread.
+
+No data leaves your computer. The data is in `~/Library/Application Support/SlackBacklinks/`.
 
 ## Requirements
 
-- macOS 13+, Slack desktop in `/Applications/Slack.app`
-- Node 22.5+ available in your interactive login shell (`zsh -ilc 'command -v node'`; nvm works)
-- Xcode command line tools (`swiftc`) to build
+- macOS 13 or later
+- Slack desktop app in `/Applications/Slack.app`
+- Node 22.5 or later. The app finds Node with `zsh -ilc 'command -v node'`, so nvm is supported.
+- Xcode Command Line Tools (`swiftc`)
 
 ## Install
 
-```sh
-./build.sh --install
-open "/Applications/Slack Backlinks.app"
-```
+1. Build and install the app:
+   ```sh
+   ./build.sh --install
+   ```
+2. Quit Slack.
+3. Start the app:
+   ```sh
+   open "/Applications/Slack Backlinks.app"
+   ```
+4. Sign in to your workspace in the Slack window that opens.
+5. In the menu bar, click the link icon and select **Open at Login**.
+6. Remove Slack from your macOS login items.
 
-First launch opens Slack's sign-in screen in the new profile. Quit your regular Slack while signing in so the browser hand-off reaches this instance. Then use **Open at Login** in the menu, and remove regular Slack from your login items.
+If the browser sign-in opens the wrong Slack window, quit all Slack windows and do step 3 again.
 
 ## Menu bar
 
-The icon is a link glyph. It shows a dot while crawling, and a warning triangle when Slack isn't running, the injector is disconnected, search fails, or Slack changed its DOM ("UI hook broken"). The menu shows injection status, crawl progress, DB counts, and has Crawl now, Restart Slack with backlinks, Open DB Folder and Open Log.
+| Icon | Meaning |
+| --- | --- |
+| Link | The injector is connected. |
+| Link with a dot | A search for backlinks is in progress. |
+| Warning triangle | Slack is not running, the injector is not connected, a search failed, or the UI does not match the Slack page. |
+
+The menu shows the status, the search progress and the database size. Use the menu to search now, restart Slack, open the database folder or open the log.
 
 ## Development
 
-```sh
-npm test                                     # parser + DB tests
-SBL_DEV_EVAL=1 node injector/main.mjs        # run without the app, with a dev eval socket
-node scripts/dev-eval.mjs 'location.href'    # evaluate JS in the Slack page
-node scripts/dev-eval.mjs '!screenshot /tmp/s.png'
-```
+| Command | Result |
+| --- | --- |
+| `npm test` | Runs the tests for the link parser and the database. |
+| `SBL_DEV_EVAL=1 node injector/main.mjs` | Starts the injector without the app, with a socket for JavaScript evaluation. |
+| `node scripts/dev-eval.mjs 'location.href'` | Runs JavaScript in the Slack page. |
+| `node scripts/screenshots.mjs` | Makes the README screenshots from `docs/demo/` (needs Google Chrome). |
 
-## Caveats
+[PLAN.md](PLAN.md) gives the design decisions.
 
-- Unofficial: it relies on Slack's DOM (`data-qa` attributes, thread item ids) and may break on Slack updates. The crawl and DB keep working when the UI hook breaks.
-- Running regular Slack.app at the same time gives double notifications.
-- The DB holds IDs, channel and user names and 200-character snippets of messages you can see, including DMs. It is created with `600` permissions; keep FileVault on.
+## Limits
+
+- Slack can change its page structure in an update. If this occurs, the UI stops and the menu bar shows a warning. The search and the database continue to operate.
+- If you start the usual Slack app at the same time, you get two notifications for each message.
+- The database contains IDs, channel names, user names and the first 200 characters of each backlink message. This includes direct messages. The file permission is `600`. Keep FileVault on.

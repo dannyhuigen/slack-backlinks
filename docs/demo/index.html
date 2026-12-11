@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<!-- Demo thread for README screenshots. Runs the real page/backlinks.js against invented data.
+     Served by scripts/screenshots.mjs at /client/T0DEMO/ so the script's path check passes. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slack Backlinks demo</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #1a1d21; color: #d1d2d3; font: 15px/1.46 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+  .pane { width: 520px; }
+  .pane-head { display: flex; align-items: center; height: 49px; padding: 0 20px; border-bottom: 1px solid #35373b; font-weight: 900; font-size: 18px; }
+  .pane-head small { margin-left: 8px; font-weight: 400; font-size: 13px; color: #9a9b9e; }
+  .item { position: relative; }
+  .msg { display: flex; gap: 8px; padding: 8px 20px; }
+  .avatar { flex: 0 0 36px; height: 36px; border-radius: 6px; display: grid; place-items: center; font-weight: 700; color: #fff; }
+  .name { font-weight: 900; color: #fff; }
+  .time { margin-left: 6px; font-size: 12px; color: #9a9b9e; }
+  .sep { display: flex; align-items: center; gap: 10px; margin: 4px 20px; font-size: 13px; color: #9a9b9e; }
+  .sep::after { content: ""; flex: 1; border-top: 1px solid #35373b; }
+  .c-link { color: #1d9bd1; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="pane" data-qa="threads_flexpane">
+  <div class="pane-head">Thread <small>#deploys</small></div>
+  <div id="list"></div>
+</div>
+<script>
+  const CH = 'C0DEMO1';
+  const ROOT = '1796800000.000100';
+  const msgs = [
+    { ts: ROOT, who: 'Alice', c: '#7c3085', text: 'Deploy of api v2.14 failed on staging: migrations time out after 30 s.' },
+    { ts: '1796800420.000200', who: 'Bob', c: '#2b7a4b', text: 'Looks like the new index on orders. It locks the table.' },
+    { ts: '1796801300.000300', who: 'Alice', c: '#7c3085', text: 'Moved the index to a concurrent migration. Retrying.' },
+    { ts: '1796803900.000400', who: 'Carol', c: '#b5522f', text: 'Staging is green again. Shipping to production at 15:00.' },
+    { ts: '1796807700.000500', who: 'Bob', c: '#2b7a4b', text: 'Production deploy done, no lock waits.' },
+  ];
+  const link = (ts, thread) => `https://acme.slack.com/archives/${CH}/p${ts.replace('.', '')}${thread ? `?thread_ts=${ROOT}` : ''}`;
+  const rows = [
+    { channel: 'C0DEMO2', ts: '1796800900.000000', kind: 'root', channelName: '#incidents', userName: 'dave', snippet: 'Staging deploys blocked, see 🔗', permalink: link(ROOT) },
+    { channel: 'D0DEMO3', ts: '1796801800.000000', kind: 'reply', channelName: 'DM', userName: 'erin', snippet: 'Is this the fix you meant? 🔗', permalink: link('1796801300.000300', true) },
+    { channel: 'C0DEMO4', ts: '1796805600.000000', kind: 'root', channelName: '#eng-standup', userName: 'alice', snippet: 'Yesterday: unblocked staging deploys 🔗', permalink: link(ROOT) },
+    { channel: 'C0DEMO5', ts: '1796809200.000000', kind: 'reply', channelName: '#release-notes', userName: 'carol', snippet: 'api v2.14 is live. Details 🔗', permalink: link('1796807700.000500', true) },
+  ];
+
+  const time = ts => new Date(Number(ts) * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const list = document.getElementById('list');
+  const item = (key, html) => {
+    const el = document.createElement('div');
+    el.className = 'item';
+    el.dataset.qa = 'virtual-list-item';
+    el.id = `${CH}-${ROOT}-thread-list-Thread_${key}`;
+    el.innerHTML = html;
+    list.append(el);
+  };
+  msgs.forEach((m, i) => {
+    item(m.ts, `<div class="msg"><div class="avatar" style="background:${m.c}">${m.who[0]}</div>
+      <div><span class="name">${m.who}</span><span class="time">${time(m.ts)}</span><div>${m.text}</div></div></div>`);
+    if (i === 0) item('separator', `<div class="sep">${msgs.length - 1} replies</div>`);
+  });
+
+  // Stubs for what Slack and the injector provide.
+  const params = new URLSearchParams(location.search);
+  localStorage.setItem('localConfig_v2', JSON.stringify({ teams: { T0DEMO: { domain: 'acme', url: 'https://acme.slack.com/', token: 'xoxc-demo' } } }));
+  localStorage.setItem('sbl:prefs', JSON.stringify({ root: true, reply: params.get('reply') !== 'off', collapsed: params.get('collapsed') === '1' }));
+  window.fetch = async () => new Response(JSON.stringify({ ok: true, messages: msgs.map(m => ({ ts: m.ts })) }));
+  window.__sblSend = payload => {
+    const msg = JSON.parse(payload);
+    if (msg.type === 'thread') setTimeout(() => window.__sbl.recv({ type: 'backlinks', channel: CH, threadTs: ROOT, final: true, rows }), 0);
+  };
+</script>
+<script src="/page/backlinks.js"></script>
+</body>
+</html>
