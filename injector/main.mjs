@@ -220,6 +220,11 @@ if (process.env.SBL_DEV_EVAL) {
     conn.on('end', async () => {
       const sid = [...sessions.keys()][0];
       if (!sid) return conn.end('no session\n');
+      if (src.startsWith('!screenshot ')) {
+        const r = await cdp.send('Page.captureScreenshot', { format: 'png' }, sid).catch(e => ({ error: e.message }));
+        if (r.data) fs.writeFileSync(src.slice(12).trim(), Buffer.from(r.data, 'base64'));
+        return conn.end((r.error ?? 'saved') + '\n');
+      }
       const r = await cdp.send('Runtime.evaluate', { expression: src, awaitPromise: true, returnByValue: true }, sid)
         .catch(e => ({ error: e.message }));
       conn.end(JSON.stringify(r.result?.value ?? r.exceptionDetails ?? r, null, 1) + '\n');
