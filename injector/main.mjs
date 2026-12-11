@@ -205,6 +205,7 @@ async function onPageMessage(sessionId, payload) {
       });
       try {
         const rows = await c.thread(msg.channel, msg.threadTs, { force: !!msg.force, onStored: rows => send(rows, false) });
+        log(`thread ${msg.channel}/${msg.threadTs}: ${rows.length} backlinks`);
         send(rows, true);
         refreshCounts();
       } catch (e) {
