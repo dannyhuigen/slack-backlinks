@@ -59,6 +59,8 @@ If the browser sign-in opens the wrong Slack window, quit all Slack windows and 
 
 ## Menu bar
 
+<img src="docs/screenshots/menu.png" alt="The menu of the menu bar app: status, last search, database size and actions" width="335">
+
 | Icon | Meaning |
 | --- | --- |
 | Link | The injector is connected. |
