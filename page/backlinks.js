@@ -2,7 +2,14 @@
 (() => {
   if (window.__sbl || !location.pathname.startsWith('/client/')) return;
 
-  const send = msg => { try { window.__sblSend(JSON.stringify(msg)); } catch {} };
+  // The CDP binding can appear after this script runs; queue until it does.
+  const outbox = [];
+  const flush = () => {
+    if (typeof window.__sblSend !== 'function') return false;
+    while (outbox.length) window.__sblSend(outbox.shift());
+    return true;
+  };
+  const send = msg => { outbox.push(JSON.stringify(msg)); flush(); };
   const log = text => send({ type: 'log', text });
 
   function teamConfig() {
@@ -249,7 +256,7 @@
   // Wait for the client to have its config, then say hello and start watching.
   const hello = setInterval(() => {
     const team = teamConfig();
-    if (!team?.token || !document.body) return;
+    if (!team?.token || !document.body || !flush()) return;
     clearInterval(hello);
     send({ type: 'hello', team: { id: team.id, domain: team.domain } });
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });

@@ -90,17 +90,30 @@ async function attach(info) {
   try {
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: info.targetId, flatten: true });
     sessions.set(sessionId, { targetId: info.targetId, team: null });
-    await cdp.send('Runtime.addBinding', { name: '__sblSend' }, sessionId);
     await cdp.send('Runtime.enable', {}, sessionId);
     await cdp.send('Page.enable', {}, sessionId);
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_JS }, sessionId);
-    await cdp.send('Runtime.evaluate', { expression: PAGE_JS }, sessionId);
+    await inject(sessionId);
     log(`attached ${info.url}`);
   } catch (e) {
     attached.delete(info.targetId);
     log(`attach failed: ${e.message}`);
   }
 }
+
+// The page script is idempotent (guards on window.__sbl), so re-running it is safe. Besides
+// addScriptToEvaluateOnNewDocument, it runs on attach, on every load event and every 30s, which
+// covers attaching in the middle of a navigation.
+// Bindings can be lost when attaching mid-navigation, so each inject re-adds it first.
+const inject = async sessionId => {
+  try {
+    await cdp.send('Runtime.addBinding', { name: '__sblSend' }, sessionId).catch(() => {});
+    await cdp.send('Runtime.evaluate', { expression: PAGE_JS }, sessionId);
+  } catch (e) {
+    log(`inject failed: ${e.message}`);
+  }
+};
+setInterval(() => { for (const sid of sessions.keys()) inject(sid); }, 30_000).unref();
 
 cdp.on('event', (method, params, sessionId) => {
   if (process.env.SBL_DEV_EVAL && method.startsWith('Target.')) log(`${method} ${JSON.stringify(params).slice(0, 300)}`);
@@ -113,6 +126,10 @@ cdp.on('event', (method, params, sessionId) => {
       attached.delete(sessions.get(params.sessionId)?.targetId);
       sessions.delete(params.sessionId);
       if (![...sessions.values()].some(s => s.team)) report({ injected: false });
+      break;
+    case 'Page.domContentEventFired':
+    case 'Page.loadEventFired':
+      if (sessions.has(sessionId)) inject(sessionId);
       break;
     case 'Runtime.bindingCalled':
       if (params.name === '__sblSend') onPageMessage(sessionId, params.payload);

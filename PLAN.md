@@ -13,7 +13,7 @@ Show, inside the Slack desktop client, every place a thread got linked from. Sto
 
 ```
 Slack Backlinks.app (Swift, menu bar, LSUIElement, login item)
-  └─ node injector/main.mjs      (resolved via `zsh -lc 'command -v node'`, Node >= 22.5)
+  └─ node injector/main.mjs      (resolved via `zsh -ilc 'command -v node'` since nvm lives in .zshrc, Node >= 22.5)
        ├─ spawns Slack with --remote-debugging-pipe --user-data-dir=<data>/profile
        ├─ CDP over fds 3/4: injects page/backlinks.js on every load, Runtime binding for page <-> node
        ├─ owns <data>/backlinks.sqlite (node:sqlite)
@@ -61,8 +61,17 @@ Table `backlink`: team_id, target channel_id + thread_ts (+ linked ts), source c
 ## Build order
 
 1. Verify pipe mode (done).
-2. Link parser + DB layer with unit tests.
-3. CDP pipe client, injection, page API primitive, crawl.
-4. Page UI (top block, dividers, toggles).
-5. Swift menu bar app + `build.sh`.
-6. End-to-end check on a thread with known mentions.
+2. Link parser + DB layer with unit tests (done).
+3. CDP pipe client, injection, page API primitive, crawl (done).
+4. Page UI (top block, dividers, toggles) (done).
+5. Swift menu bar app + `build.sh` (done).
+6. End-to-end check on a thread with known mentions (done).
+
+## Findings during the build
+
+- The page must call the API same-origin (`/api/<method>`); `https://<workspace>.slack.com/api/` fails CORS from `app.slack.com`.
+- Searching `slack.com/archives` returns every message with a Slack message link; a full-history backfill of a mid-size workspace took about 3 minutes.
+- The thread pane URL does not keep `/thread/…`, so threads are found in the DOM by item ids: `<C>-<root ts>-thread-list-Thread_<ts>` (side pane) and `threads_view_root-<C>-<ts>` / `threads_view_<C>-<root>-<reply>` (Threads view).
+- The virtual list re-measures items, so dividers are appended inside the message item they follow.
+- Clicking a plain `<a href=permalink>` navigates in-app.
+- The `Runtime` binding can be lost when attaching mid-navigation; each inject re-adds it and the page queues messages until it exists.
